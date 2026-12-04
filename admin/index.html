@@ -104,6 +104,7 @@
   <nav aria-label="Admin sections">
     <div class="brand">Zypnik admin</div>
     <button data-tab="users" aria-current="page">Users and usage</button>
+    <button data-tab="features">Features</button>
     <button data-tab="costs">Costs and revenue</button>
     <div class="me"><div id="meEmail"></div><button id="signout">Sign out</button></div>
   </nav>
@@ -141,6 +142,24 @@
         <tbody id="users"><tr><td colspan="8" class="muted">Loading…</td></tr></tbody>
       </table></div>
     </section>
+  </main>
+
+  <main id="tab-features" hidden>
+    <div class="row">
+      <div><h1>Features</h1><p class="sub">Counts only: never what people swiped, said or typed. Counting started with app 1.0.7.</p></div>
+      <div class="seg" id="frange"><button data-d="1">Today</button><button data-d="7" aria-pressed="true">7 days</button><button data-d="30">30 days</button></div>
+    </div>
+    <section class="stats" id="fstats"></section>
+    <section class="grid2">
+      <div class="card"><h2>People using each feature</h2><p class="muted" style="margin:4px 0 14px">Daily active users, average</p><div id="factive"></div></div>
+      <div class="card"><h2>After a swipe, what people tap</h2><p class="muted" style="margin:4px 0 12px" id="fswipes"></p>
+        <div id="ffound" style="margin-bottom:14px"></div><div id="ftaps" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px"></div>
+        <p class="muted" style="margin:12px 0 0" id="fnotap"></p></div>
+    </section>
+    <section class="card"><h2>Setup: where new users drop off</h2><p class="muted" style="margin:4px 0 16px">People who signed up in this period, and how far they got</p>
+      <div id="ffunnel" style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;align-items:end"></div></section>
+    <section class="card"><h2 style="margin-bottom:12px">Per person</h2>
+      <div class="scroll"><table class="cards" style="min-width:760px"><thead><tr><th>User</th><th>Swipes</th><th>Dictations</th><th>Voice notes</th><th>Magic</th><th>Setup reached</th></tr></thead><tbody id="fpeople"></tbody></table></div></section>
   </main>
 
   <main id="tab-costs" hidden>
@@ -241,8 +260,9 @@ $("signout").onclick = async () => { await sb.auth.signOut(); location.reload();
 document.querySelectorAll("nav [data-tab]").forEach((b) => b.onclick = () => {
   document.querySelectorAll("nav [data-tab]").forEach((x) => x.removeAttribute("aria-current"));
   b.setAttribute("aria-current", "page");
-  $("tab-users").hidden = b.dataset.tab !== "users"; $("tab-costs").hidden = b.dataset.tab !== "costs";
+  $("tab-users").hidden = b.dataset.tab !== "users"; $("tab-costs").hidden = b.dataset.tab !== "costs"; $("tab-features").hidden = b.dataset.tab !== "features";
   if (b.dataset.tab === "costs") loadCosts();
+  if (b.dataset.tab === "features") loadFeatures();
 });
 $("range").onclick = (e) => {
   const b = e.target.closest("button"); if (!b) return;
@@ -346,6 +366,33 @@ $("bills").onclick = async (e) => {
   try { await api("set_bill", { month: $("month").value, service: b.dataset.save, amount_inr: Number(v) }); loadCosts(); }
   catch { b.textContent = "Failed"; b.disabled = false; }
 };
+let fdays = 7;
+$("frange").onclick = (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  $("frange").querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", x === b));
+  fdays = Number(b.dataset.d); loadFeatures();
+};
+const TAP = { open: "Open", copy: "Copy", call: "Call", whatsapp: "WhatsApp", email: "Email" };
+const FOUND = { link: "Link", phone: "Phone", email: "Email", code: "Code", text: "Text / photo" };
+async function loadFeatures() {
+  const f = await api("features", { days: fdays });
+  const stat = (l, v, n) => `<div class="card stat"><div class="l">${l}</div><div class="v">${num(v)}</div><div class="n">${n}</div></div>`;
+  $("fstats").innerHTML = stat("Swipes", f.totals.swipes, "links, numbers, codes") + stat("Dictations", f.totals.dictations, "hold to speak")
+    + stat("Voice notes", f.totals.voicenotes, "Share or swipe") + stat("Magic rewrites", f.totals.magic, "phone and Windows") + stat("Snippets used", f.totals.snippets, "spoken and typed");
+  const amax = Math.max(1, ...f.active.map((a) => a.daily));
+  $("factive").innerHTML = f.active.map((a) => `<div class="svc"><div>${esc(a.name)}<div class="muted">${num(a.users)} people</div></div><div class="bar"><div style="width:${a.daily / amax * 100}%"></div></div><div style="text-align:right;font-weight:600">${a.daily}</div></div>`).join("");
+  $("fswipes").textContent = num(f.totals.swipes) + " swipes · what Zypnik found, then the button tapped";
+  $("ffound").innerHTML = f.found.map((x) => `<span class="chip">${FOUND[x.key]} <b>${num(x.count)}</b></span>`).join("");
+  $("ftaps").innerHTML = f.taps.map((t) => `<div style="border:1px solid #E3E6EB;border-radius:10px;padding:10px 12px"><div class="muted">${TAP[t.key]}</div><div style="font-size:20px;font-weight:700">${num(t.count)}</div></div>`).join("");
+  $("fnotap").textContent = f.totals.swipes ? `No button tapped: ${f.no_tap_pct}% of swipes (the card was closed).` : "";
+  const fmax = Math.max(1, f.funnel[0].count);
+  $("ffunnel").innerHTML = f.funnel.map((s, i) => {
+    const prev = i ? f.funnel[i - 1].count : 0;
+    const drop = i && prev ? Math.round((1 - s.count / prev) * 100) + "% stopped" : "";
+    return `<div style="display:flex;flex-direction:column;gap:8px"><div style="height:140px;display:flex;align-items:flex-end"><div style="width:100%;height:${Math.max(2, s.count / fmax * 100)}%;background:#3B4BD8;border-radius:6px 6px 0 0;opacity:${1 - i * 0.1}"></div></div><div style="font-size:20px;font-weight:700">${num(s.count)}</div><div style="font-size:13px">${esc(s.step)}</div><div style="font-size:12px;color:#C2410C;font-weight:600">${drop}</div></div>`;
+  }).join("");
+  $("fpeople").innerHTML = f.people.map((p) => `<tr><td><div style="font-weight:600">${esc(p.name || p.email.split("@")[0])}</div><div class="muted">${esc(p.email)}</div></td><td data-l="Swipes">${num(p.swipes)}</td><td data-l="Dictations">${num(p.dictations)}</td><td data-l="Voice notes">${num(p.voicenotes)}</td><td data-l="Magic">${num(p.magic)}</td><td data-l="Setup reached">${esc(p.reached)}</td></tr>`).join("") || '<tr><td colspan="6" class="muted">No counts yet. They start arriving from app 1.0.7.</td></tr>';
+}
 sb.auth.onAuthStateChange((ev) => { if (ev === "SIGNED_IN" && $("app").hidden) { $("gate").hidden = true; start(); } });
 start();
 </script>
