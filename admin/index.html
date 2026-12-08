@@ -59,6 +59,7 @@
   #gate{max-width:420px;margin:15vh auto;text-align:center;padding:32px}
   .err{color:#C2410C;font-size:14px;margin-top:12px}
   [hidden]{display:none!important}
+  body.viewer #tab-users thead th:last-child{display:none}
   /* Phones: nav becomes a top bar, tables become cards. */
   @media (max-width:720px){
     nav{flex:1 1 100%;max-width:none;flex-direction:row;flex-wrap:wrap;align-items:center;padding:10px 12px;gap:4px;position:sticky;top:0;z-index:5}
@@ -224,7 +225,7 @@ const num = (n) => Number(n || 0).toLocaleString("en-IN");
 const mins = (sec) => { const m = (sec || 0) / 60; return m > 0 && m < 10 ? m.toLocaleString("en-IN", { maximumFractionDigits: 1, minimumFractionDigits: 1 }) : num(Math.round(m)); };
 const PLAN_MIN = { Free: 100, Pro: 600, Premium: 1500, Team: 5000, Custom: 1000 };
 const LANG = { en: "English", hi: "Hindi", bn: "Bengali", ta: "Tamil", te: "Telugu", kn: "Kannada", ml: "Malayalam", mr: "Marathi", gu: "Gujarati", pa: "Punjabi", od: "Odia", es: "Spanish", fr: "French", de: "German", ar: "Arabic", ja: "Japanese" };
-let users = [], days = 30, current = null;
+let users = [], days = 30, current = null, viewer = false;
 
 async function api(action, body = {}) {
   const { data: { session } } = await sb.auth.getSession();
@@ -245,7 +246,12 @@ const dmy = (iso) => new Date(iso).toLocaleDateString("en-IN", { day: "numeric",
 async function start() {
   const { data: { session } } = await sb.auth.getSession();
   if (!session) { $("gate").hidden = false; return; }
-  try { const me = await api("me"); $("meEmail").textContent = "Signed in as " + me.email; }
+  try {
+    const me = await api("me"); $("meEmail").textContent = "Signed in as " + me.email + (me.role === "viewer" ? " (view only)" : "");
+    // Viewers see usage and features only: no costs, revenue or plan changes.
+    viewer = me.role === "viewer";
+    if (viewer) { document.querySelector('nav [data-tab="costs"]').remove(); $("tab-costs").remove(); document.body.classList.add("viewer"); }
+  }
   catch (e) {
     $("gate").hidden = false;
     $("gateErr").hidden = false;
@@ -260,7 +266,7 @@ $("signout").onclick = async () => { await sb.auth.signOut(); location.reload();
 document.querySelectorAll("nav [data-tab]").forEach((b) => b.onclick = () => {
   document.querySelectorAll("nav [data-tab]").forEach((x) => x.removeAttribute("aria-current"));
   b.setAttribute("aria-current", "page");
-  $("tab-users").hidden = b.dataset.tab !== "users"; $("tab-costs").hidden = b.dataset.tab !== "costs"; $("tab-features").hidden = b.dataset.tab !== "features";
+  $("tab-users").hidden = b.dataset.tab !== "users"; if ($("tab-costs")) $("tab-costs").hidden = b.dataset.tab !== "costs"; $("tab-features").hidden = b.dataset.tab !== "features";
   if (b.dataset.tab === "costs") loadCosts();
   if (b.dataset.tab === "features") loadFeatures();
 });
@@ -299,7 +305,7 @@ function renderUsers() {
       <td data-l="Plan"><span class="plan ${esc(u.plan)}">${esc(u.plan)}</span>${u.plan_until ? `<div class="muted">until ${dmy(u.plan_until)}</div>` : ""}</td>
       <td data-l="This month"><div><div style="font-size:13px">${mins(u.used_seconds)} of ${num(Math.round(u.limit_seconds / 60))} min</div><div class="meter"><div style="width:${pct}%;background:${pct > 85 ? "#C2410C" : "#3B4BD8"}"></div></div></div></td>
       <td data-l="Words">${num(u.words_month)}</td><td data-l="Last active">${ago(u.last_active)}</td>
-      <td class="act"><button class="btn primary" style="padding:7px 12px;font-size:13px" data-uid="${u.id}">Change plan</button></td></tr>`;
+      ${viewer ? "" : `<td class="act"><button class="btn primary" style="padding:7px 12px;font-size:13px" data-uid="${u.id}">Change plan</button></td>`}</tr>`;
   }).join("") || '<tr><td colspan="8" class="muted">No one matches.</td></tr>';
 }
 $("q").oninput = renderUsers; $("planFilter").onchange = renderUsers;
