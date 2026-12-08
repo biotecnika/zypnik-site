@@ -250,7 +250,7 @@ async function start() {
     const me = await api("me"); $("meEmail").textContent = "Signed in as " + me.email + (me.role === "viewer" ? " (view only)" : "");
     // Viewers see usage and features only: no costs, revenue or plan changes.
     viewer = me.role === "viewer";
-    if (viewer) { document.querySelector('nav [data-tab="costs"]').remove(); $("tab-costs").remove(); document.body.classList.add("viewer"); }
+    if (viewer) { document.querySelector('nav [data-tab="costs"]')?.remove(); $("tab-costs")?.remove(); document.body.classList.add("viewer"); }
   }
   catch (e) {
     $("gate").hidden = false;
@@ -258,6 +258,7 @@ async function start() {
     $("gateErr").textContent = e.status === 403 ? (e.out.email + " isn't an admin.") : "Couldn't reach the server.";
     return;
   }
+  $("gate").hidden = true; $("gateErr").hidden = true;
   $("app").hidden = false;
   loadOverview(); loadUsers();
 }
